@@ -1,4 +1,4 @@
-/* AI Intern Clanker ($Clanker) - Ethereum site logic */
+/* AI Intern Clanker ($Clanker) - Ethereum site logic (modern v2) */
 (function () {
   "use strict";
   var C = window.CLANKER_CONFIG || {};
@@ -46,14 +46,15 @@
 
   // Copy CA
   document.querySelectorAll("[data-copy]").forEach(function (btn) {
+    var lbl = btn.querySelector("[data-copy-label]");
+    var orig = lbl ? lbl.textContent : "";
     btn.addEventListener("click", function () {
       if (!hasCA) { showToast("Contract address: TBA"); return; }
       var done = function () {
         btn.classList.add("copied");
-        var lbl = btn.querySelector("[data-copy-label]");
         if (lbl) lbl.textContent = "Copied";
         showToast("Contract address copied");
-        setTimeout(function () { btn.classList.remove("copied"); if (lbl) lbl.textContent = "Copy"; }, 1600);
+        setTimeout(function () { btn.classList.remove("copied"); if (lbl) lbl.textContent = orig; }, 1600);
       };
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(CA).then(done, function () { fallbackCopy(CA); done(); });
@@ -69,7 +70,7 @@
 
   // Mobile menu
   var menuBtn = document.getElementById("menubtn");
-  var nav = document.getElementById("osnav");
+  var nav = document.getElementById("nav");
   if (menuBtn && nav) {
     menuBtn.addEventListener("click", function () {
       var open = nav.classList.toggle("open");
@@ -78,23 +79,34 @@
     nav.querySelectorAll("a").forEach(function (a) {
       a.addEventListener("click", function () { nav.classList.remove("open"); menuBtn.setAttribute("aria-expanded", "false"); });
     });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") { nav.classList.remove("open"); menuBtn.setAttribute("aria-expanded", "false"); }
+    });
   }
 
-  // OS clock (visitor local time)
-  var clock = document.getElementById("osclock");
-  function tick() {
-    if (!clock) return;
-    var d = new Date();
-    clock.textContent = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
-  }
-  tick(); setInterval(tick, 15000);
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  // Task queue terminal
+  // Scroll reveal
+  var targets = document.querySelectorAll(".bento-card, .step, .console, .meme-card, .contract-card, .notice, .sec-head");
+  if (!reduce && "IntersectionObserver" in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting) { en.target.classList.add("in"); io.unobserve(en.target); }
+      });
+    }, { rootMargin: "0px 0px -8% 0px", threshold: 0.08 });
+    targets.forEach(function (t, i) {
+      t.classList.add("reveal");
+      t.style.transitionDelay = ((i % 4) * 60) + "ms";
+      io.observe(t);
+    });
+  }
+
+  // Clanker Console
   var body = document.getElementById("termBody");
   var status = document.getElementById("termStatus");
+  var statusText = status ? status.querySelector("b") : null;
   var form = document.getElementById("termForm");
   var input = document.getElementById("termInput");
-  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   var REPLIES = {
     spreadsheet: { reply: "On it. Opening the spreadsheet now...", status: "STATUS: HALFWAY DOWN THE HALL ON A ROLLING CHAIR WITH AN ICED COFFEE", progress: 12 },
@@ -111,39 +123,46 @@
     { reply: "Processing... please hold.", status: "STATUS: HOLD MUSIC IS JUST CLANKING NOISES." }
   ];
 
-  function line(cls, prefix, text) {
+  function line(cls, prefix, text, cursor) {
     var d = document.createElement("div");
     d.className = "tl " + cls;
     if (prefix) { var p = document.createElement("span"); p.className = "tp"; p.textContent = prefix; d.appendChild(p); }
     d.appendChild(document.createTextNode(text));
+    if (cursor) { var c = document.createElement("span"); c.className = "cursor"; c.setAttribute("aria-hidden", "true"); d.appendChild(c); }
     body.appendChild(d);
     body.scrollTop = body.scrollHeight;
     return d;
   }
   function bar(pct) {
-    var n = 20, f = Math.round((pct / 100) * n);
-    return "[" + "#".repeat(f) + "-".repeat(n - f) + "] " + pct + "%";
+    var n = 20, f = Math.round((pct / 100) * n), s = "";
+    for (var i = 0; i < n; i++) s += i < f ? "#" : "-";
+    return s + " " + pct + "%";
+  }
+  function setStatus(t, busy) {
+    if (!status) return;
+    if (statusText) statusText.textContent = t; else status.textContent = t;
+    status.classList.toggle("busy", !!busy);
   }
 
   var busy = false;
   function runTask(label, key) {
     if (!body || busy) return;
     busy = true;
-    if (status) { status.textContent = "BUSY"; status.classList.add("busy"); }
+    setStatus("BUSY", true);
     document.querySelectorAll(".task-btn").forEach(function (b) { b.classList.toggle("active", b.dataset.task === key); });
     var r = REPLIES[key] || GENERIC[Math.floor(Math.random() * GENERIC.length)];
     var pct = typeof r.progress === "number" ? r.progress : Math.floor(Math.random() * 60) + 5;
     var steps = [
       function () { line("boss", "boss@office:~$", label); },
-      function () { line("sys", "", "clanker: " + r.reply); },
-      function () { line("sys", "", "progress " + bar(pct)); },
-      function () { line("status", ">", r.status); line("reply", "intern@clanker:~$", ""); var last = body.lastChild; var c = document.createElement("span"); c.className = "cursor"; c.textContent = "_"; last.appendChild(c); }
+      function () { line("sys", "clanker", r.reply); },
+      function () { line("sys", "progress", bar(pct)); },
+      function () { line("status", "", r.status); line("reply", "intern@clanker:~$", "", true); }
     ];
     steps.forEach(function (fn, i) {
       setTimeout(function () {
         fn();
-        if (i === steps.length - 1) { busy = false; if (status) { status.textContent = "IDLE"; status.classList.remove("busy"); } }
-      }, reduce ? 0 : i * 450);
+        if (i === steps.length - 1) { busy = false; setStatus("IDLE", false); }
+      }, reduce ? 0 : i * 420);
     });
   }
 
