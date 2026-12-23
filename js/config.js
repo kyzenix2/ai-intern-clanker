@@ -13,8 +13,8 @@ window.CLANKER_CONFIG = {
   CHAIN_ID: 1,
   SITE_URL: "https://aiclanker.lol",
 
-  CA: "TBA",
-  X_URL: "",
+  CA: "0x71D5d64dF79c45eE7eAa0552C37488D46199a19d",
+  X_URL: "https://x.com/AI_clanker_X",
   TG_URL: "",
 
   // Ethereum links
